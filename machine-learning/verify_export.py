@@ -1,5 +1,3 @@
-from __future__ import annotations
-
 import argparse
 import sys
 import time
@@ -14,7 +12,7 @@ from smartbin.nn import forward, load_network, preprocess
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--model", type=Path, default=Path("machine-learning/models/smartbin.npz"))
-    parser.add_argument("--cache", type=Path, default=Path("ml/cache"))
+    parser.add_argument("--cache", type=Path, default=Path("machine-learning/cache"))
     parser.add_argument("--limit", type=int, default=600)
     args = parser.parse_args()
 
@@ -25,8 +23,7 @@ def main() -> None:
     for split in ("val", "test_id", "ext_test"):
         x = np.load(args.cache / f"{split}_x.npy", mmap_mode="r")
         y = np.load(args.cache / f"{split}_y.npy")
-        rng = np.random.default_rng(0)
-        picks = rng.permutation(len(x))[: args.limit]
+        picks = np.random.default_rng(0).permutation(len(x))[: args.limit]
         hits, spent = 0, 0.0
         for i in picks:
             small = np.asarray(Image.fromarray(np.asarray(x[i])).resize((size, size), Image.BILINEAR))

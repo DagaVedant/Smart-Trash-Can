@@ -1,5 +1,3 @@
-from __future__ import annotations
-
 import argparse
 import copy
 import sys
@@ -11,12 +9,9 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 
-from distill import augment
-from export_teacher import pack
+from common import DEVICE, augment, kd_loss, load_cache, save
 from smartbin import nn as snn
 from smartbin.graphnet import same_pads
-
-DEVICE = "cuda"
 
 
 def consumers_of(ops, name):
@@ -104,8 +99,9 @@ class GraphModule(nn.Module):
             kind = spec["op"]
             args = [env[name] for name in spec["in"]]
             a = args[0]
-            if kind in ("conv", "dw"):
+            if index in self.slot:
                 w, b = self.weights[self.slot[index]], self.biases[self.slot[index]]
+            if kind in ("conv", "dw"):
                 k = w.shape[-1]
                 s = spec["stride"]
                 if spec["pad"] == "same" and k > 1:
@@ -127,15 +123,14 @@ class GraphModule(nn.Module):
                 (t, bt), (l, r) = spec["pads"]
                 out = F.pad(a, (l, r, t, bt))
             elif kind == "add":
-                out = args[0] + args[1]
+                out = a + args[1]
             elif kind == "mul":
-                out = args[0] * args[1]
+                out = a * args[1]
             elif kind == "gap":
                 out = a.mean(dim=(2, 3), keepdim=bool(spec["keepdims"]))
             elif kind == "rescale":
                 out = a * spec["scale"] + spec["offset"]
             elif kind == "dense":
-                w, b = self.weights[self.slot[index]], self.biases[self.slot[index]]
                 out = a @ w + b
             elif kind == "softmax":
                 out = a
@@ -210,7 +205,7 @@ def evaluate(model, x, y, batch=128, size=224):
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--model", type=Path, default=Path("machine-learning/models/smartbin-teacher.npz"))
-    parser.add_argument("--cache", type=Path, default=Path("ml/cache"))
+    parser.add_argument("--cache", type=Path, default=Path("machine-learning/cache"))
     parser.add_argument("--out", type=Path, default=Path("machine-learning/models/smartbin-pruned.npz"))
     parser.add_argument("--ratio", type=float, default=0.4)
     parser.add_argument("--epochs", type=int, default=6)
@@ -230,21 +225,9 @@ def main() -> None:
     full, small = count_macs(base_ops), count_macs(pruned_ops, args.size)
     print(f"macs {full / 1e6:.0f}M -> {small / 1e6:.0f}M ({small / full:.2f}x)", flush=True)
 
-    teacher = GraphModule(base_ops).to(DEVICE).eval()
-    for p in teacher.parameters():
-        p.requires_grad_(False)
+    teacher = GraphModule(base_ops).to(DEVICE).eval().requires_grad_(False)
     student = GraphModule(pruned_ops).to(DEVICE)
-
-    load = lambda name: torch.from_numpy(np.load(args.cache / name, mmap_mode="r")[:])
-    xtr, ytr = load("train_x.npy"), torch.from_numpy(np.load(args.cache / "train_y.npy"))
-    if args.limit:
-        xtr, ytr = xtr[: args.limit], ytr[: args.limit]
-    xtr = xtr.pin_memory()
-    ytr = ytr.to(DEVICE)
-    splits = {
-        name: (load(f"{name}_x.npy"), torch.from_numpy(np.load(args.cache / f"{name}_y.npy")))
-        for name in ("val", "test_id", "ext_test")
-    }
+    xtr, ytr, splits = load_cache(args.cache, args.limit)
 
     print(f"pruned before fine-tune: val {evaluate(student, *splits['val'], size=args.size):.4f}", flush=True)
 
@@ -266,11 +249,7 @@ def main() -> None:
                 target = F.softmax(teacher(xb).float() / args.temperature, dim=1)
             with torch.autocast("cuda", dtype=torch.bfloat16):
                 logits = student(resize(xb, args.size)).float()
-            distill = F.kl_div(
-                F.log_softmax(logits / args.temperature, dim=1), target, reduction="batchmean"
-            ) * args.temperature**2
-            hard = F.cross_entropy(logits, ytr[idx.to(DEVICE)], label_smoothing=0.05)
-            loss = args.alpha * distill + (1 - args.alpha) * hard
+            loss = kd_loss(logits, target, ytr[idx.to(DEVICE)], args.temperature, args.alpha)
             optimizer.zero_grad(set_to_none=True)
             loss.backward()
             optimizer.step()
@@ -290,9 +269,7 @@ def main() -> None:
         print(f"FINAL {name}: {evaluate(student, x, y, size=args.size):.4f}", flush=True)
 
     meta = {"classes": list(network.classes), "version": args.version}
-    arrays = pack(meta, student.to_ops(pruned_ops), args.size)
-    args.out.parent.mkdir(parents=True, exist_ok=True)
-    np.savez_compressed(args.out, **arrays)
+    save(args.out, meta, student.to_ops(pruned_ops), args.size)
     print(f"wrote {args.out}: {args.out.stat().st_size / 1e6:.1f} MB")
 
 

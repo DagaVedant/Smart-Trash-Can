@@ -1,20 +1,14 @@
-from __future__ import annotations
-
 import argparse
-import math
 import os
 import time
 from pathlib import Path
 
 os.environ.setdefault("KERAS_BACKEND", "torch")
 
-import numpy as np
 import torch
 import torch.nn.functional as F
 
-from student import CLASSES, INPUT_SIZE, MEAN, STD, Student, export_npz
-
-DEVICE = "cuda"
+from common import CLASSES, DEVICE, INPUT_SIZE, MEAN, STD, Student, augment, export_npz, kd_loss, load_cache
 
 
 def load_teacher(weights: Path):
@@ -33,50 +27,12 @@ def load_teacher(weights: Path):
 
 @torch.no_grad()
 def teacher_probs(teacher, nchw: torch.Tensor) -> torch.Tensor:
-    outs = []
     with torch.autocast("cuda", dtype=torch.bfloat16):
-        for chunk in nchw.split(64):
-            outs.append(torch.as_tensor(teacher(chunk.permute(0, 2, 3, 1).contiguous(), training=False)).float())
+        outs = [
+            torch.as_tensor(teacher(chunk.permute(0, 2, 3, 1).contiguous(), training=False)).float()
+            for chunk in nchw.split(64)
+        ]
     return torch.cat(outs)
-
-
-def augment(x: torch.Tensor) -> torch.Tensor:
-    b = x.shape[0]
-    x = x.permute(0, 3, 1, 2).float()
-
-    zoom = torch.empty(b, device=x.device).uniform_(0.67, 1.0)
-    aspect = torch.empty(b, device=x.device).uniform_(0.87, 1.15)
-    sx, sy = zoom * aspect.sqrt(), zoom / aspect.sqrt()
-    angle = torch.empty(b, device=x.device).uniform_(-25, 25) * math.pi / 180
-    angle = angle * (torch.rand(b, device=x.device) < 0.5)
-    flip = torch.where(torch.rand(b, device=x.device) < 0.5, -1.0, 1.0)
-    tx = (torch.rand(b, device=x.device) * 2 - 1) * (1 - sx).clamp(min=0)
-    ty = (torch.rand(b, device=x.device) * 2 - 1) * (1 - sy).clamp(min=0)
-
-    cos, sin = torch.cos(angle), torch.sin(angle)
-    theta = torch.stack(
-        [
-            torch.stack([sx * cos * flip, -sy * sin, tx], dim=1),
-            torch.stack([sx * sin * flip, sy * cos, ty], dim=1),
-        ],
-        dim=1,
-    )
-    grid = F.affine_grid(theta, list(x.shape), align_corners=False)
-    x = F.grid_sample(x, grid, mode="bilinear", padding_mode="reflection", align_corners=False)
-
-    brightness = torch.empty(b, 1, 1, 1, device=x.device).uniform_(0.5, 1.3)
-    contrast = torch.empty(b, 1, 1, 1, device=x.device).uniform_(0.6, 1.4)
-    saturation = torch.empty(b, 1, 1, 1, device=x.device).uniform_(0.5, 1.4)
-    x = x * brightness
-    mean = x.mean(dim=(1, 2, 3), keepdim=True)
-    x = (x - mean) * contrast + mean
-    gray = (0.299 * x[:, 0:1] + 0.587 * x[:, 1:2] + 0.114 * x[:, 2:3])
-    x = (x - gray) * saturation + gray
-    to_gray = (torch.rand(b, 1, 1, 1, device=x.device) < 0.05)
-    x = torch.where(to_gray, gray.expand_as(x), x)
-    noisy = (torch.rand(b, 1, 1, 1, device=x.device) < 0.2)
-    x = x + torch.randn_like(x) * 8 * noisy
-    return x.clamp(0, 255)
 
 
 def to_student_input(nchw255: torch.Tensor) -> torch.Tensor:
@@ -106,7 +62,7 @@ def evaluate(student, teacher, x, y, batch=256):
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--teacher", type=Path, required=True)
-    parser.add_argument("--cache", type=Path, default=Path("ml/cache"))
+    parser.add_argument("--cache", type=Path, default=Path("machine-learning/cache"))
     parser.add_argument("--out", type=Path, default=Path("machine-learning/models/smartbin.npz"))
     parser.add_argument("--epochs", type=int, default=60)
     parser.add_argument("--batch", type=int, default=256)
@@ -120,17 +76,7 @@ def main() -> None:
 
     torch.manual_seed(0)
     torch.cuda.set_per_process_memory_fraction(0.92)
-    cache = args.cache
-    load = lambda name: torch.from_numpy(np.load(cache / name, mmap_mode="r")[:])
-    xtr, ytr = load("train_x.npy"), torch.from_numpy(np.load(cache / "train_y.npy"))
-    if args.limit:
-        xtr, ytr = xtr[: args.limit], ytr[: args.limit]
-    xtr = xtr.pin_memory()
-    ytr = ytr.to(DEVICE)
-    splits = {
-        name: (load(f"{name}_x.npy"), torch.from_numpy(np.load(cache / f"{name}_y.npy")))
-        for name in ("val", "test_id", "ext_test")
-    }
+    xtr, ytr, splits = load_cache(args.cache, args.limit)
 
     teacher = load_teacher(args.teacher)
     for name, (x, y) in splits.items():
@@ -154,17 +100,12 @@ def main() -> None:
         running = 0.0
         for step in range(steps_per_epoch):
             idx = order[step * args.batch : (step + 1) * args.batch]
-            xb = xtr[idx].to(DEVICE, non_blocking=True)
-            view = augment(xb)
+            view = augment(xtr[idx].to(DEVICE, non_blocking=True))
             target = teacher_probs(teacher, view).clamp_min(1e-8)
             soft = F.softmax(target.log() / args.temperature, dim=1)
             with torch.autocast("cuda", dtype=torch.bfloat16):
                 logits = student(to_student_input(view)).float()
-            distill = F.kl_div(
-                F.log_softmax(logits / args.temperature, dim=1), soft, reduction="batchmean"
-            ) * args.temperature**2
-            hard = F.cross_entropy(logits, ytr[idx.to(DEVICE)], label_smoothing=0.05)
-            loss = args.alpha * distill + (1 - args.alpha) * hard
+            loss = kd_loss(logits, soft, ytr[idx.to(DEVICE)], args.temperature, args.alpha)
             optimizer.zero_grad(set_to_none=True)
             loss.backward()
             optimizer.step()

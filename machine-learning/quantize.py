@@ -1,5 +1,3 @@
-from __future__ import annotations
-
 import argparse
 import sys
 from pathlib import Path
@@ -96,7 +94,7 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--model", type=Path, required=True)
     parser.add_argument("--out", type=Path, required=True)
-    parser.add_argument("--cache", type=Path, default=Path("ml/cache"))
+    parser.add_argument("--cache", type=Path, default=Path("machine-learning/cache"))
     parser.add_argument("--calib", type=int, default=1024)
     parser.add_argument("--batch", type=int, default=32)
     parser.add_argument("--steps", type=int, default=1000, help="threshold training steps")
@@ -108,10 +106,8 @@ def main() -> None:
     torch.manual_seed(0)
     ops, network = load_ops(args.model)
     size = network.input_size
-    ops = fuse(ops)
-    model = ExportModule(ops).eval().to(args.device)
+    model = ExportModule(fuse(ops)).eval().to(args.device)
 
-    load = lambda name: torch.from_numpy(np.array(np.load(args.cache / name, mmap_mode="r")))
     train = np.load(args.cache / "train_x.npy", mmap_mode="r")
     picks = np.sort(np.random.default_rng(0).choice(len(train), args.calib, replace=False))
     calib = normalise(torch.from_numpy(train[picks]), size)
@@ -143,7 +139,8 @@ def main() -> None:
     executor = TorchExecutor(graph=graph, device=args.device)
 
     for split in args.splits:
-        x, y = load(f"{split}_x.npy"), torch.from_numpy(np.load(args.cache / f"{split}_y.npy"))
+        x = torch.from_numpy(np.array(np.load(args.cache / f"{split}_x.npy", mmap_mode="r")))
+        y = torch.from_numpy(np.load(args.cache / f"{split}_y.npy"))
         full = accuracy(model, x, y, size, args.batch, args.device)
         small = accuracy(lambda b: executor(b)[0], x, y, size, args.batch, args.device)
         print(f"RESULT {args.model.stem} {split}: float {full:.4f} int8 {small:.4f}", flush=True)

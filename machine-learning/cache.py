@@ -1,5 +1,3 @@
-from __future__ import annotations
-
 import argparse
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
@@ -8,7 +6,7 @@ import numpy as np
 import pandas as pd
 from PIL import Image
 
-from student import CLASSES
+from common import CLASSES
 
 SIZE = 224
 
@@ -22,7 +20,7 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--manifest", type=Path, required=True)
     parser.add_argument("--root", type=Path, required=True)
-    parser.add_argument("--out", type=Path, default=Path("ml/cache"))
+    parser.add_argument("--out", type=Path, default=Path("machine-learning/cache"))
     parser.add_argument("--workers", type=int, default=8)
     args = parser.parse_args()
 

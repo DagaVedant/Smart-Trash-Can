@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import argparse
-import json
 import os
 from pathlib import Path
 
@@ -9,7 +8,7 @@ os.environ.setdefault("KERAS_BACKEND", "torch")
 
 import numpy as np
 
-from student import CLASSES
+from common import CLASSES, save
 
 
 def activation_name(layer) -> str:
@@ -22,12 +21,8 @@ def convert(model, version: str) -> tuple[dict, list[dict]]:
     names: dict[int, str] = {}
     ops: list[dict] = []
     consumers: dict[str, int] = {}
-    arrays: dict[str, np.ndarray] = {}
 
-    def tensor_name(t) -> str:
-        return names[id(t)]
-
-    def emit(op: dict, layer, weights=None) -> None:
+    def emit(op: dict) -> None:
         ops.append(op)
         for name in op["in"]:
             consumers[name] = consumers.get(name, 0) + 1
@@ -43,7 +38,7 @@ def convert(model, version: str) -> tuple[dict, list[dict]]:
         if kind == "InputLayer":
             names[id(outputs[0])] = "input"
             continue
-        inputs = [tensor_name(t) for t in node.input_tensors]
+        inputs = [names[id(t)] for t in node.input_tensors]
         out_name = layer.name
         if kind == "Dropout":
             names[id(outputs[0])] = inputs[0]
@@ -51,18 +46,14 @@ def convert(model, version: str) -> tuple[dict, list[dict]]:
 
         names[id(outputs[0])] = out_name
         if kind == "Rescaling":
-            scale, offset = float(layer.scale), float(layer.offset)
-            emit({"op": "rescale", "in": inputs, "out": out_name, "scale": scale, "offset": offset}, layer)
+            emit({"op": "rescale", "in": inputs, "out": out_name, "scale": float(layer.scale), "offset": float(layer.offset)})
         elif kind == "ZeroPadding2D":
-            pads = [list(p) for p in layer.padding]
-            emit({"op": "pad", "in": inputs, "out": out_name, "pads": pads}, layer)
+            emit({"op": "pad", "in": inputs, "out": out_name, "pads": [list(p) for p in layer.padding]})
         elif kind in ("Conv2D", "DepthwiseConv2D"):
             w = layer.get_weights()
-            bias = w[1] if layer.use_bias else np.zeros(w[0].shape[-1] if kind == "Conv2D" else w[0].shape[2], np.float32)
-            weight = w[0]
-            if kind == "DepthwiseConv2D":
-                weight = weight[:, :, :, 0]
-            op = {
+            weight = w[0] if kind == "Conv2D" else w[0][:, :, :, 0]
+            bias = w[1] if layer.use_bias else np.zeros(weight.shape[-1], np.float32)
+            emit({
                 "op": "conv" if kind == "Conv2D" else "dw",
                 "in": inputs,
                 "out": out_name,
@@ -70,11 +61,10 @@ def convert(model, version: str) -> tuple[dict, list[dict]]:
                 "pad": layer.padding,
                 "w": weight.astype(np.float32),
                 "b": bias.astype(np.float32),
-            }
-            emit(op, layer)
+            })
             fn = activation_name(layer)
             if fn != "linear":
-                emit({"op": "act", "in": [out_name], "out": out_name + "_act", "fn": fn}, layer)
+                emit({"op": "act", "in": [out_name], "out": out_name + "_act", "fn": fn})
                 names[id(outputs[0])] = out_name + "_act"
         elif kind == "BatchNormalization":
             gamma, beta, mean, var = layer.get_weights()
@@ -91,41 +81,27 @@ def convert(model, version: str) -> tuple[dict, list[dict]]:
                 fn = "relu6" if layer.max_value == 6 else "relu"
             else:
                 fn = activation_name(layer)
-            emit({"op": "act", "in": inputs, "out": out_name, "fn": fn}, layer)
+            emit({"op": "act", "in": inputs, "out": out_name, "fn": fn})
         elif kind in ("Add", "Multiply"):
             if len(inputs) == 1:
                 constant = [a for a in node.arguments.args if isinstance(a, (int, float))]
                 if len(constant) != 1:
                     raise ValueError(f"cannot read the constant for {layer.name}")
                 scale, offset = (1.0, float(constant[0])) if kind == "Add" else (float(constant[0]), 0.0)
-                emit({"op": "rescale", "in": inputs, "out": out_name, "scale": scale, "offset": offset}, layer)
+                emit({"op": "rescale", "in": inputs, "out": out_name, "scale": scale, "offset": offset})
             else:
-                emit({"op": "add" if kind == "Add" else "mul", "in": inputs, "out": out_name}, layer)
+                emit({"op": "add" if kind == "Add" else "mul", "in": inputs, "out": out_name})
         elif kind == "GlobalAveragePooling2D":
-            emit({"op": "gap", "in": inputs, "out": out_name, "keepdims": bool(layer.keepdims)}, layer)
+            emit({"op": "gap", "in": inputs, "out": out_name, "keepdims": bool(layer.keepdims)})
         elif kind == "Dense":
             w, b = layer.get_weights()
-            emit({"op": "dense", "in": inputs, "out": out_name, "w": w.astype(np.float32), "b": b.astype(np.float32)}, layer)
+            emit({"op": "dense", "in": inputs, "out": out_name, "w": w.astype(np.float32), "b": b.astype(np.float32)})
             if activation_name(layer) == "softmax":
-                emit({"op": "softmax", "in": [out_name], "out": out_name + "_softmax"}, layer)
+                emit({"op": "softmax", "in": [out_name], "out": out_name + "_softmax"})
         else:
             raise ValueError(f"unsupported layer {kind} ({layer.name})")
 
     return {"classes": list(CLASSES), "version": version}, ops
-
-
-def pack(meta: dict, ops: list[dict], size: int) -> dict:
-    arrays = {}
-    specs = []
-    for index, op in enumerate(ops):
-        spec = {k: v for k, v in op.items() if k not in ("w", "b")}
-        if "w" in op:
-            arrays[f"w{index}"] = op["w"].astype(np.float16)
-            arrays[f"b{index}"] = op["b"].astype(np.float32)
-        specs.append(spec)
-    meta = dict(meta, format="graph", input_size=size, ops=specs)
-    arrays["meta"] = np.array(json.dumps(meta))
-    return arrays
 
 
 def main() -> None:
@@ -137,11 +113,8 @@ def main() -> None:
 
     from distill import load_teacher
 
-    model = load_teacher(args.teacher)
-    meta, ops = convert(model, args.version)
-    arrays = pack(meta, ops, 224)
-    args.out.parent.mkdir(parents=True, exist_ok=True)
-    np.savez_compressed(args.out, **arrays)
+    meta, ops = convert(load_teacher(args.teacher), args.version)
+    save(args.out, meta, ops, 224)
     print(f"wrote {args.out}: {len(ops)} ops, {args.out.stat().st_size / 1e6:.1f} MB")
 
 
