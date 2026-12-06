@@ -1,6 +1,6 @@
 # Lid and mechanism, in detail
 
-the short version is in the [main readme](README.md). this page has the parts, the assumptions and the open questions. it is designed, not built. every picture is a render of the cad files, with simplified stand-ins for the bin, board, battery and bought parts.
+the short version is in the [main readme](README.md). this page has the parts, the assumptions and the open questions. every picture is a render of the cad files, with simplified stand-ins for the bin, board, battery and bought parts.
 
 ## the mechanism on its own
 
