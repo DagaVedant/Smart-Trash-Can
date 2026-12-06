@@ -16295,7 +16295,7 @@
 		)
 		(uuid "0c2311dd-6ac9-57c7-adc3-874a0d4daac3")
 	)
-	(global_label "CAM_1V2"
+	(global_label "CAM_1V3"
 		(shape passive)
 		(at 223.52 224.79 180)
 		(effects
@@ -16734,7 +16734,7 @@
 				)
 			)
 		)
-		(property "Value" "TLV70012"
+		(property "Value" "TLV70013"
 			(at 323.85 209.55 0)
 			(effects
 				(font
@@ -16760,7 +16760,7 @@
 				)
 			)
 		)
-		(property "MPN" "TLV70012DDCR"
+		(property "MPN" "TLV70013DDCR"
 			(at 323.85 191.77 0)
 			(hide yes)
 			(effects
@@ -16915,7 +16915,7 @@
 		)
 		(uuid "94651914-d5bb-513e-b10b-4477774dc7f1")
 	)
-	(global_label "CAM_1V2"
+	(global_label "CAM_1V3"
 		(shape passive)
 		(at 334.01 189.23 0)
 		(effects
@@ -17638,7 +17638,7 @@
 		)
 		(uuid "75a6a3b6-0a7f-570a-9fae-9041e943357e")
 	)
-	(global_label "CAM_1V2"
+	(global_label "CAM_1V3"
 		(shape passive)
 		(at 254.0 265.43 90)
 		(effects
@@ -17796,7 +17796,7 @@
 		)
 		(uuid "2f0a2c25-c3b0-5c8b-b976-abd496a2a796")
 	)
-	(global_label "CAM_1V2"
+	(global_label "CAM_1V3"
 		(shape passive)
 		(at 273.05 265.43 90)
 		(effects
