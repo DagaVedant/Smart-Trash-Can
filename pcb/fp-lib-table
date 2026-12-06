@@ -1,0 +1,4 @@
+(fp_lib_table
+	(version 7)
+	(lib (name "smartbin")(type "KiCad")(uri "${KIPRJMOD}/smartbin.pretty")(options "")(descr ""))
+)
