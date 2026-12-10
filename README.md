@@ -93,12 +93,11 @@ These are expected benefits. They have not been measured, because the ESP32-S3 v
 
 - Only the earlier Pi Zero W version has been built. That version is outdated because of its cost.
 - This ESP32-S3 version is designed (board, lid, mechanism, firmware and model) but has not been built or tested yet.
-- The screen arm is a 3D model only. The board has no display connector yet, and the firmware does not drive the screen yet.
 
 ## Next steps
 
 - Build and test the ESP32-S3 version.
-- Train a better model.
+- Train a better and more accurate model.
 
 ## Credits
 
