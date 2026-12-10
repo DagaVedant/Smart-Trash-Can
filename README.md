@@ -61,6 +61,19 @@ It is designed for the Rubbermaid Slim Jim 23 gal (FG354060). The lid, camera, e
 
 The front half of the bin and lid is cut away in these. More detail is in [MECHANISM.md](MECHANISM.md). CAD files are in [`cad/`](cad/).
 
+## The screen arm
+
+A second way to use SmartBin, for bins that keep their own lid. The arm clamps onto the rim of almost any bin with a thumbscrew, so there is nothing to drill. You hold the item under the camera, and the 2.0 in screen (320 x 240, ST7789) tells you RECYCLE or TRASH. The head holds the same ESP32-S3 board.
+
+<table>
+<tr>
+<td align="center"><img src="images/screen-arm.png" alt="Screen arm clamped to the rim of a bin, screen showing RECYCLE" width="420"><br>Clamped to a bin rim</td>
+<td align="center"><img src="images/screen-arm-head.png" alt="Close-up of the screen arm head" width="420"><br>The head</td>
+</tr>
+</table>
+
+The Blender model is [`cad/screen-arm.blend`](cad/screen-arm.blend).
+
 ## The board
 
 39 x 32 mm, 2 layers, surface-mount parts on both sides, 87 parts. The KiCad project, schematic and board are in [`pcb/`](pcb/).
@@ -98,6 +111,7 @@ It saves no photos and has no web API.
 
 - Only the earlier Pi Zero W version has been built. That version is outdated because of its cost.
 - This ESP32-S3 version is designed (board, lid, mechanism, firmware and model) but has not been built or tested yet.
+- The screen arm is a 3D model only. The board has no display connector yet, and the firmware does not drive the screen yet.
 
 ## Next steps
 
