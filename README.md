@@ -1,5 +1,7 @@
 # SmartBin
 
+https://youtu.be/EGuy_qcAGb8
+
 A lid that sorts what you throw away. Drop an item on the pan, a camera and a small neural network on an ESP32-S3 decide whether it is recyclable, and the pan tilts it into the recycling or trash side of the bin.
 
 <p align="center"><img src="images/hero.png" alt="Render of the SmartBin lid with its camera arm on a bin" width="560"></p>
