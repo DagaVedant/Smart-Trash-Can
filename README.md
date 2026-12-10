@@ -63,7 +63,7 @@ The front half of the bin and lid is cut away in these. More detail is in [MECHA
 
 ## The board
 
-39 x 32 mm, 2 layers, surface-mount parts on both sides, 87 parts. KiCad files, gerbers, schematic and BOM are in [`pcb/`](pcb/).
+39 x 32 mm, 2 layers, surface-mount parts on both sides, 87 parts. The KiCad project, schematic and board are in [`pcb/`](pcb/).
 
 <p align="center"><img src="images/board-angle.png" alt="Angled render of the top of the board" width="720"></p>
 
@@ -82,7 +82,7 @@ The renders are from KiCad. The ESP32 module, charger and LEDs have no usable 3D
 
 ## The model
 
-`model/smartbin.espdl` is a small depthwise-separable network distilled from a MobileNetV3-Large teacher, then 60 percent pruned, run at 160 px and quantized to int8 for ESP-DL (69M multiply-adds). The training, pruning and export scripts are in [`machine-learning/`](machine-learning/), and the export steps are in [model/README.md](model/README.md).
+`machine-learning/models/smartbin.espdl` is a small depthwise-separable network distilled from a MobileNetV3-Large teacher, then 60 percent pruned, run at 160 px and quantized to int8 for ESP-DL (69M multiply-adds). The training, pruning and export scripts are in [`machine-learning/`](machine-learning/), and details are in [machine-learning/README.md](machine-learning/README.md).
 
 ## Firmware
 

@@ -1,7 +1,7 @@
 # Model (ESP32-S3, int8)
 
-`smartbin.espdl` is the 60% pruned, 160 px network from
-`machine-learning/models/smartbin-fast.npz`, quantized to int8 for ESP-DL.
+`models/smartbin.espdl` is the 60% pruned, 160 px network from
+`models/smartbin-fast.npz`, quantized to int8 for ESP-DL.
 
 ## Results
 
