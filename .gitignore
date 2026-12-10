@@ -1,0 +1,44 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+.venv-ppq/
+venv/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.ipynb_checkpoints/
+
+# Training data, caches and checkpoints
+datasets/
+machine-learning/cache/
+machine-learning/models/checkpoints/
+*.pth
+*.ckpt
+*.onnx
+
+# KiCad
+*-backups/
+fp-info-cache
+*.kicad_prl
+_autosave-*
+~*.lck
+.history/
+
+# ESP-IDF
+build/
+firmware/managed_components/
+firmware/sdkconfig
+firmware/sdkconfig.old
+
+# Misc
+*.log
+.env
+*.gcode
+*.3mf
+.DS_Store
+Thumbs.db
+desktop.ini
+.idea/
+.vscode/
