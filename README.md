@@ -6,19 +6,24 @@ A lid that sorts what you throw away. Drop an item on the pan, a camera and a sm
 
 Everything in more detail, with all the renders, is in [MECHANISM.md](MECHANISM.md).
 
-## Why
+## The problem
 
-Recycling gets contaminated when trash ends up in the recycling bin, and recyclables get thrown away when people are not sure where they go. SmartBin makes that call at the moment the item is thrown away, so nobody has to remember the rules.
+Most of what could be recycled never is. The US recycled and composted about 32 percent of its municipal solid waste in 2018 ([EPA](https://www.epa.gov/facts-and-figures-about-materials-waste-and-recycling/national-overview-facts-and-figures-materials)), and only about 21 percent of recyclables from US homes are actually captured ([The Recycling Partnership, 2024](https://resource-recycling.com/recycling/2024/01/16/report-estimates-21-residential-recycling-rate/)).
 
-## Where it came from
+Part of the reason is the moment of throwing something away. People are not sure which bin an item goes in, so recyclables go in the trash, and trash goes in recycling and contaminates it. About 17 percent by weight of what goes into curbside recycling bins is contamination ([The Recycling Partnership, 2020](https://www.recyclingtoday.com/news/recycling-partnership-releases-2020-state-of-curbside-recycling-report)).
 
-I first built SmartBin on a Raspberry Pi Zero W. It worked, but the Pi, its add-on board and the rest of the parts made it too expensive to put on more than one bin. What I learned from building it went into this design: one small custom board around an ESP32-S3, a battery, and a model small enough to run on the chip itself. Photos of that build are in [`pi-zero-archive/`](pi-zero-archive/).
+## Who it is for
 
-Demo of the Pi Zero W build (not the ESP32-S3 design): https://www.youtube.com/shorts/8E3T3RMJy3o
+Anyone who throws things away without wanting to learn the local rules: households, classrooms, offices, break rooms and cafeterias. It is also for the people who run those spaces and want cleaner recycling without having to stand next to the bin.
 
-## How it works
+## My approach
 
-The load cell notices an item, the camera takes one photo, and the network sorts it into one of 7 classes. Metal, glass, rigid plastic and paper go to recycling; everything else, and anything it is unsure about, goes to trash.
+Make the decision for the person, right at the bin, and keep the device cheap enough to put on more than one bin.
+
+1. A load cell under the pan notices when something is dropped on it.
+2. The camera takes one photo, and a small int8 network running on the ESP32-S3 itself sorts the item into one of 7 classes. No internet connection or server is needed, and no photos are saved.
+3. Metal, glass, rigid plastic and paper go to recycling. Everything else, and anything the network is unsure about, goes to trash, so a wrong guess does not contaminate the recycling.
+4. A servo tilts the pan, the item slides into the right side, and the pan returns level.
 
 <table>
 <tr>
@@ -27,21 +32,62 @@ The load cell notices an item, the camera takes one photo, and the network sorts
 </tr>
 </table>
 
-## The screen arm
+## What I made
 
-For bins that keep their own lid: an arm that clamps onto the rim of almost any bin. Hold an item under the camera and the 2.0 in screen shows RECYCLE or TRASH.
+### The first build, on a Raspberry Pi Zero W
+
+I first built SmartBin on a Raspberry Pi Zero W. It worked, but the Pi, its add-on board and the rest of the parts made it too expensive to put on more than one bin. What I learned from it went into the design below.
+
+<table>
+<tr>
+<td align="center"><img src="pi-zero-archive/build-pan.png" alt="Pan of the Pi Zero W build, holding an item" width="420"><br>Pan</td>
+<td align="center"><img src="pi-zero-archive/build-electronics.png" alt="Pi Zero W, add-on board, camera and servo" width="420"><br>Electronics</td>
+</tr>
+</table>
+
+Demo of the Pi Zero W build (not the ESP32-S3 design): https://www.youtube.com/shorts/8E3T3RMJy3o
+
+### The SmartBin lid (designed)
+
+A full lid for the Rubbermaid Slim Jim 23 gal. The camera sits on an arm above the pan, and a divider in the bin keeps one bag on each side. The whole lid lifts off to empty the bin.
+
+<p align="center"><img src="images/cutaway.png" alt="Cutaway showing the pan, mechanism and divider inside the bin" width="560"></p>
+
+### The screen arm (designed)
+
+For bins that keep their own lid: an arm that clamps onto the rim of almost any bin with a thumbscrew. Hold an item under the camera and the 2.0 in screen shows RECYCLE or TRASH.
 
 <p align="center"><img src="images/screen-arm.png" alt="Screen arm clamped to the rim of a bin, screen showing RECYCLE" width="420"></p>
 
-## What is in the repo
+### The board (designed)
+
+One 39 x 32 mm board runs both: ESP32-S3, camera connector, battery charger, load cell amplifier and servo power.
+
+<p align="center"><img src="images/board-angle.png" alt="Angled render of the SmartBin board" width="640"></p>
 
 | Folder | What |
 |---|---|
 | [`cad/`](cad/) | Lid, pan and mechanism (STEP) and the screen arm (Blender) |
-| [`pcb/`](pcb/) | 39 x 32 mm ESP32-S3 board (KiCad) |
+| [`pcb/`](pcb/) | The board (KiCad) |
 | [`firmware/`](firmware/) | ESP-IDF C++ firmware and a PC test for the sorting logic |
 | [`machine-learning/`](machine-learning/) | Training, pruning and int8 export scripts, and the model |
 | [`images/`](images/) | Renders |
+
+## Expected environmental benefit
+
+- **Cleaner recycling.** Unsure items go to trash instead of contaminating the recycling, so less of a load gets rejected at the sorting facility.
+- **More recycling captured.** Cans, bottles, glass and paper that people would have thrown in the trash end up in recycling instead.
+- **Low cost and low power.** One small board instead of a Pi and add-ons makes it cheaper to put on many bins. It sleeps between items, runs on a battery and only powers the camera and servo when something is dropped.
+- **No cloud.** The model runs on the chip, so there are no servers to run and no photos to store.
+
+These are expected benefits. They have not been measured, because the ESP32-S3 version has not been built yet.
+
+## Tools I used
+
+- **Hardware design:** KiCad (board), STEP CAD (lid and mechanism), Blender (screen arm and renders).
+- **Firmware:** ESP-IDF, C++, ESP-DL, esp32-camera, CMake for the PC test, GitHub Actions for CI.
+- **Machine learning:** Python, PyTorch, Keras, esp-ppq for int8 quantization, the TrashNet and TACO datasets.
+- **First build:** Raspberry Pi Zero W, Pi camera, servo.
 
 ## Limitations
 
